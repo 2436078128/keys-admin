@@ -168,6 +168,61 @@ button{font-family:inherit}
 .appcard .am b{color:var(--text);font-variant-numeric:tabular-nums}
 .appcard .act{display:flex;gap:6px;margin-top:11px;flex-wrap:wrap}
 .appcard .act button{width:auto;padding:7px 13px;font-size:12px;margin:0;font-weight:600;font-family:inherit}
+
+/* ================= 应用内弹窗系统 ================= */
+.uiMask{
+  position:fixed;inset:0;background:rgba(0,0,0,.62);backdrop-filter:blur(3px);
+  -webkit-backdrop-filter:blur(3px);z-index:100;display:none;align-items:center;
+  justify-content:center;padding:20px;animation:maskIn .16s ease}
+.uiMask.on{display:flex}
+@keyframes maskIn{from{opacity:0}to{opacity:1}}
+.uiBox{
+  background:var(--card2);border:1px solid var(--line);border-radius:18px;
+  width:100%;max-width:420px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.5);
+  animation:boxIn .2s cubic-bezier(.2,.9,.3,1);max-height:86vh;overflow-y:auto}
+@keyframes boxIn{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+.uiTitle{font-size:17px;font-weight:700;margin:0 0 6px;color:var(--text)}
+.uiDesc{font-size:13px;color:var(--dim);margin:0 0 16px;line-height:1.6}
+.uiField{margin-bottom:13px}
+.uiField label{display:block;font-size:12px;color:var(--dim);margin-bottom:6px;font-weight:600}
+.uiField input,.uiField textarea{
+  width:100%;background:var(--bg);border:1px solid var(--line);border-radius:11px;
+  color:var(--text);padding:11px 12px;font-size:15px;font-family:inherit;outline:none;
+  transition:.15s}
+.uiField input:focus,.uiField textarea:focus{
+  border-color:var(--blue);box-shadow:0 0 0 3px rgba(63,140,255,.13)}
+.uiField textarea{min-height:110px;resize:vertical;line-height:1.65}
+.uiBtns{display:flex;gap:10px;margin-top:18px}
+.uiBtns button{
+  flex:1;padding:12px;font-size:14.5px;font-weight:600;border-radius:11px;
+  border:none;cursor:pointer;font-family:inherit;transition:.15s;margin:0;width:auto}
+.uiBtns button:active{transform:scale(.97)}
+.uiOk{background:var(--blue);color:#fff}
+.uiOk.gr{background:var(--green)}
+.uiOk.rd{background:var(--red)}
+.uiCancel{background:var(--card);color:var(--dim);border:1px solid var(--line)!important}
+.uiInfo{background:rgba(63,140,255,.09);border:1px solid rgba(63,140,255,.22);
+  border-radius:11px;padding:11px 13px;font-size:13px;color:var(--text);margin-bottom:14px;
+  line-height:1.7;word-break:break-all;font-family:ui-monospace,Menlo,monospace}
+.uiInfo.ok{background:rgba(53,192,138,.09);border-color:rgba(53,192,138,.22);color:var(--green)}
+.uiInfo.err{background:rgba(255,92,122,.09);border-color:rgba(255,92,122,.22);color:var(--red)}
+.uiList{max-height:280px;overflow-y:auto;margin-bottom:6px}
+.uiListItem{background:var(--bg);border-radius:10px;padding:10px 12px;margin-bottom:7px;font-size:12.5px}
+.uiListItem .k{color:var(--dim);font-size:11px}
+.uiSeg{display:flex;gap:8px;margin-bottom:13px}
+.uiSeg button{flex:1;padding:10px;font-size:13px;border-radius:10px;border:1px solid var(--line);
+  background:var(--bg);color:var(--dim);cursor:pointer;font-family:inherit;font-weight:600}
+.uiSeg button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+/* toast */
+.uiToast{position:fixed;left:50%;bottom:38px;transform:translateX(-50%) translateY(20px);
+  background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px 20px;
+  font-size:13.5px;font-weight:600;z-index:200;opacity:0;transition:.24s;
+  pointer-events:none;box-shadow:0 8px 32px rgba(0,0,0,.4);white-space:nowrap;max-width:88vw;
+  overflow:hidden;text-overflow:ellipsis}
+.uiToast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.uiToast.ok{color:var(--green);border-color:rgba(53,192,138,.35)}
+.uiToast.err{color:var(--red);border-color:rgba(255,92,122,.35)}
+
 </style>
 </head>
 <body>
@@ -378,6 +433,134 @@ button{font-family:inherit}
 </div>
 
 <script>
+/* ================= 应用内弹窗（替代 alert/prompt/confirm） ================= */
+let __mask = null, __box = null;
+
+function __ensure() {
+  if (__mask) return;
+  __mask = document.createElement('div');
+  __mask.className = 'uiMask';
+  __mask.innerHTML = '<div class="uiBox" id="uiBox"></div>';
+  document.body.appendChild(__mask);
+  __box = document.getElementById('uiBox');
+  __mask.addEventListener('click', (e) => { if (e.target === __mask) __close(false); });
+}
+
+function __close() {
+  if (__mask) __mask.classList.remove('on');
+}
+
+/** 轻提示 */
+function toast(msg, ok) {
+  let t = document.getElementById('uiToast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'uiToast';
+    document.body.appendChild(t);
+  }
+  t.className = 'uiToast ' + (ok === false ? 'err' : 'ok');
+  t.textContent = msg;
+  requestAnimationFrame(() => t.classList.add('show'));
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+/** 确认框 */
+function ask(opts) {
+  return new Promise((resolve) => {
+    __ensure();
+    const o = opts || {};
+    __box.innerHTML =
+      '<div class="uiTitle">' + esc(o.title || '确认') + '</div>' +
+      (o.desc ? '<div class="uiDesc">' + o.desc + '</div>' : '') +
+      '<div class="uiBtns">' +
+        '<button class="uiCancel" id="uiNo">' + esc(o.cancel || '取消') + '</button>' +
+        '<button class="uiOk ' + (o.danger ? 'rd' : (o.green ? 'gr' : '')) + '" id="uiYes">' +
+          esc(o.ok || '确定') + '</button>' +
+      '</div>';
+    __mask.classList.add('on');
+    document.getElementById('uiNo').onclick = () => { __close(); resolve(false); };
+    document.getElementById('uiYes').onclick = () => { __close(); resolve(true); };
+  });
+}
+
+/** 表单框：fields = [{key,label,type,value,placeholder,options}] */
+function form(opts) {
+  return new Promise((resolve) => {
+    __ensure();
+    const o = opts || {};
+    const fields = o.fields || [];
+    let html = '<div class="uiTitle">' + esc(o.title || '') + '</div>';
+    if (o.desc) html += '<div class="uiDesc">' + o.desc + '</div>';
+    fields.forEach((f, i) => {
+      html += '<div class="uiField">';
+      if (f.type !== 'hidden') html += '<label>' + esc(f.label || f.key) + '</label>';
+      if (f.type === 'textarea') {
+        html += '<textarea id="uiF' + i + '" placeholder="' + esc(f.placeholder || '') + '">' +
+          esc(f.value || '') + '</textarea>';
+      } else if (f.type === 'select') {
+        html += '<select id="uiF' + i + '" style="width:100%;background:var(--bg);border:1px solid var(--line);' +
+          'border-radius:11px;color:var(--text);padding:11px 12px;font-size:15px;font-family:inherit">';
+        (f.options || []).forEach((op) => {
+          const v = typeof op === 'object' ? op.value : op;
+          const l = typeof op === 'object' ? op.label : op;
+          html += '<option value="' + esc(v) + '"' + (String(v) === String(f.value) ? ' selected' : '') + '>' +
+            esc(l) + '</option>';
+        });
+        html += '</select>';
+      } else {
+        html += '<input id="uiF' + i + '" type="' + (f.type || 'text') + '" value="' + esc(f.value || '') +
+          '" placeholder="' + esc(f.placeholder || '') + '">';
+      }
+      if (f.hint) html += '<div class="hint" style="margin-top:5px;font-size:11.5px;color:var(--dim)">' +
+        esc(f.hint) + '</div>';
+      html += '</div>';
+    });
+    html += '<div class="uiBtns">' +
+      '<button class="uiCancel" id="uiNo">' + esc(o.cancel || '取消') + '</button>' +
+      '<button class="uiOk ' + (o.danger ? 'rd' : (o.green ? 'gr' : '')) + '" id="uiYes">' +
+        esc(o.ok || '确定') + '</button></div>';
+    __box.innerHTML = html;
+    __mask.classList.add('on');
+    if (fields.length && fields[0].type !== 'hidden') {
+      const first = document.getElementById('uiF0');
+      if (first) setTimeout(() => first.focus(), 60);
+    }
+    const submit = () => {
+      const out = {};
+      fields.forEach((f, i) => {
+        const el = document.getElementById('uiF' + i);
+        out[f.key] = el ? el.value : '';
+      });
+      __close();
+      resolve(out);
+    };
+    document.getElementById('uiNo').onclick = () => { __close(); resolve(null); };
+    document.getElementById('uiYes').onclick = submit;
+    __box.querySelectorAll('input,textarea').forEach((el) => {
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey && el.tagName === 'INPUT') { e.preventDefault(); submit(); }
+      });
+    });
+  });
+}
+
+/** 信息框（看详情） */
+function info(opts) {
+  return new Promise((resolve) => {
+    __ensure();
+    const o = opts || {};
+    let html = '<div class="uiTitle">' + esc(o.title || '') + '</div>';
+    if (o.subtitle) html += '<div class="uiDesc">' + o.subtitle + '</div>';
+    if (o.html) html += o.html;
+    html += '<div class="uiBtns">' +
+      '<button class="uiOk" id="uiYes">' + esc(o.ok || '知道了') + '</button></div>';
+    __box.innerHTML = html;
+    __mask.classList.add('on');
+    document.getElementById('uiYes').onclick = () => { __close(); resolve(true); };
+  });
+}
+
 const SB = 'https://kieyddwjtwetjivgkzbr.supabase.co';
 const KEY = 'sb_publishable_8hWYEt3-RoDKYOQZZzHJDw_8dOq9Y20';
 const PWD_KEY = 'keys_admin_pwd';
@@ -626,41 +809,60 @@ function copyKey(k) {
 }
 
 async function quickExtend(k) {
-  const d = prompt('给 ' + k + '\n续期多少天？', '30');
-  if (!d) return;
-  const days = parseInt(d, 10);
-  if (!days || days <= 0) return;
+  const v = await form({
+    title: '续期',
+    desc: '卡密：<span style="font-family:ui-monospace,monospace;color:var(--text)">' + esc(k) + '</span>',
+    fields: [{ key: 'days', label: '续期天数', type: 'number', value: '30', hint: '在原到期时间上累加' }],
+    ok: '续期', green: true,
+  });
+  if (!v) return;
+  const days = parseInt(v.days, 10);
+  if (!days || days <= 0) { toast('天数要大于 0', false); return; }
   try {
     const r = await rpc('adm2_extend', { p_pass: PWD, p_key: k, p_days: days });
-    if (r.ok) { alert('已续期到 ' + r.expires_text); refreshAll(); }
-    else alert(r.error || '失败');
-  } catch (e) { alert('失败：' + e.message); }
+    if (r.ok) { toast('已续期到 ' + r.expires_text); refreshAll(); }
+    else toast(r.error || '失败', false);
+  } catch (e) { toast('失败：' + e.message, false); }
 }
 
 async function showDetail(k) {
   try {
     const r = await rpc('adm2_detail', { p_pass: PWD, p_key: k });
-    if (!r.ok) { alert(r.error || '失败'); return; }
+    if (!r.ok) { toast(r.error || '失败', false); return; }
     const lic = r.license;
     const stName = { unused: '未使用', active: '使用中', banned: '已封禁', expired: '已过期' }[lic.status] || lic.status;
-    let s = '卡密：' + lic.key_value + '\n';
-    s += '状态：' + stName + '\n';
-    s += '到期：' + (lic.exp_text || (lic.duration_days > 0 ? lic.duration_days + ' 天' : '永久')) + '\n';
-    s += '设备上限：' + (lic.max_devices || '不限') + '\n';
-    s += '使用次数：' + (lic.used_count || 0) + '\n\n';
+    const stCls = { unused: '', active: 'ok', banned: 'err', expired: '' }[lic.status] || '';
     const devs = r.devices || [];
-    s += '已绑设备（' + devs.length + '）\n';
-    if (devs.length) devs.forEach((d, i) => {
-      s += (i + 1) + '. ' + d.hwid.slice(0, 20) + '…\n   绑定 ' + d.created_text + ' · 活跃 ' + d.seen_text + '\n';
-    });
-    else s += '（无）\n';
     const logs = r.logs || [];
-    if (logs.length) {
-      s += '\n最近记录\n';
-      logs.slice(0, 5).forEach(l => { s += (l.ok ? '✅' : '❌') + ' ' + l.at_text + ' ' + (l.msg || '') + '\n'; });
+
+    let html = '<div class="uiInfo ' + stCls + '">' +
+      '<div style="font-family:ui-monospace,Menlo,monospace;font-size:14px;font-weight:700">' + esc(lic.key_value) + '</div>' +
+      '<div style="margin-top:8px;font-size:12.5px">状态：' + stName +
+      '　到期：' + esc(lic.exp_text || (lic.duration_days > 0 ? lic.duration_days + ' 天' : '永久')) +
+      '<br>设备上限：' + (lic.max_devices || '不限') + '　已绑：' + devs.length +
+      '　使用次数：' + (lic.used_count || 0) + '</div></div>';
+
+    html += '<div class="uiTitle" style="font-size:13.5px;color:var(--dim);margin:16px 0 8px">已绑设备</div>';
+    if (devs.length) {
+      html += '<div class="uiList">' + devs.map((d) =>
+        '<div class="uiListItem"><div style="font-family:ui-monospace,monospace;font-size:11.5px;word-break:break-all">' +
+        esc(d.hwid) + '</div>' +
+        '<div class="k" style="margin-top:4px">绑定 ' + esc(d.created_text) + ' · 活跃 ' + esc(d.seen_text) + '</div></div>'
+      ).join('') + '</div>';
+    } else {
+      html += '<div class="uiListItem" style="color:var(--dim);text-align:center;padding:18px">还没有设备绑定</div>';
     }
-    alert(s);
-  } catch (e) { alert('失败：' + e.message); }
+
+    if (logs.length) {
+      html += '<div class="uiTitle" style="font-size:13.5px;color:var(--dim);margin:16px 0 8px">最近记录</div>';
+      html += '<div class="uiList">' + logs.slice(0, 8).map((l) =>
+        '<div class="uiListItem"><span style="color:var(--dim)">' + esc(l.at_text) + '</span> ' +
+        (l.ok ? '✅' : '❌') + ' ' + esc(l.msg || l.action) + '</div>'
+      ).join('') + '</div>';
+    }
+
+    await info({ title: '卡密详情', html, ok: '关闭' });
+  } catch (e) { toast('失败：' + e.message, false); }
 }
 
 async function batchAction(action) {
@@ -669,22 +871,33 @@ async function batchAction(action) {
   const names = { ban: '封禁', unban: '解封', unbind: '解绑设备', delete: '删除', extend: '续期' };
   let days = 0;
   if (action === 'extend') {
-    const d = prompt('给选中的 ' + keys.length + ' 张卡各续期多少天？', '30');
-    if (!d) return;
-    days = parseInt(d, 10) || 0;
-    if (days <= 0) return;
+    const v = await form({
+      title: '批量续期',
+      desc: '将对 <b style="color:var(--text)">' + keys.length + '</b> 张卡各延长指定天数',
+      fields: [{ key: 'days', label: '续期天数', type: 'number', value: '30' }],
+      ok: '续期', green: true,
+    });
+    if (!v) return;
+    days = parseInt(v.days, 10) || 0;
+    if (days <= 0) { toast('天数要大于 0', false); return; }
+  } else {
+    const ok = await ask({
+      title: '批量' + names[action],
+      desc: '将' + names[action] + ' <b style="color:var(--text)">' + keys.length + '</b> 张卡' +
+        (action === 'delete' ? '<br><span style="color:var(--red)">删除后无法恢复</span>' : ''),
+      ok: names[action], danger: action === 'delete' || action === 'ban',
+    });
+    if (!ok) return;
   }
-  if (!confirm('确认' + names[action] + ' ' + keys.length + ' 张卡？' +
-    (action === 'delete' ? '\n\n注意：删除后无法恢复' : ''))) return;
   try {
     const r = await rpc('adm2_batch', { p_pass: PWD, p_keys: keys, p_action: action, p_days: days });
-    if (r.ok) { alert('已' + names[action] + ' ' + r.affected + ' 张'); clearSel(); refreshAll(); }
-    else alert(r.error || '失败');
-  } catch (e) { alert('失败：' + e.message); }
+    if (r.ok) { toast('已' + names[action] + ' ' + r.affected + ' 张'); clearSel(); refreshAll(); }
+    else toast(r.error || '失败', false);
+  } catch (e) { toast('失败：' + e.message, false); }
 }
 
 function exportCsv() {
-  if (!ROWS.length) { alert('当前没有数据'); return; }
+  if (!ROWS.length) { toast('当前没有数据', false); return; }
   const head = '卡密,状态,到期,设备上限,已绑,使用次数\n';
   const stMap = { unused: '未使用', active: '使用中', banned: '已封禁', expired: '已过期' };
   const body = ROWS.map(k => [
@@ -697,6 +910,7 @@ function exportCsv() {
   a.href = URL.createObjectURL(blob);
   a.download = '卡密_' + new Date().toISOString().slice(0, 10) + '.csv';
   a.click();
+  toast('已导出 ' + ROWS.length + ' 条');
 }
 
 /* ---------- 应用 ---------- */
@@ -751,7 +965,7 @@ async function loadApps() {
 function useApp(k) {
   APP = k;
   localStorage.setItem(APP_KEY, k);
-  alert('已切换到该应用');
+  toast('已切换到该应用');
   loadAppList(); loadApps(); refreshAll(); updateInjKey();
 }
 
@@ -771,34 +985,54 @@ async function newApp() {
 }
 
 async function editNotice(appKey, appName) {
-  const title = prompt('【' + appName + '】公告标题', '重要通知');
-  if (title === null) return;
-  const content = prompt('公告内容（可多行，用 \\n 换行）', '');
-  if (content === null) return;
+  const v = await form({
+    title: '发布公告',
+    desc: '应用：<b style="color:var(--text)">' + esc(appName) + '</b><br>' +
+      '客户端下次启动时弹出，同一 ID 只弹一次',
+    fields: [
+      { key: 'title', label: '公告标题', value: '重要通知', placeholder: '例：3.0.2 已发布' },
+      { key: 'content', label: '公告内容', type: 'textarea', placeholder: '可写多行，每行一条' },
+      { key: 'url', label: '详情链接（可选）', placeholder: 'https://…' },
+    ],
+    ok: '发布',
+  });
+  if (!v) return;
   try {
     const r = await rpc('adm2_app_config', {
       p_pass: PWD, p_app: appKey, p_key: 'announcement',
-      p_value: { id: String(Date.now()), title, content, url: '' },
+      p_value: { id: String(Date.now()), title: v.title, content: v.content, url: v.url },
     });
-    if (r.ok) alert('公告已发布，客户端下次启动可见');
-    else alert(r.error || '失败');
-  } catch (e) { alert('失败：' + e.message); }
+    if (r.ok) toast('公告已发布');
+    else toast(r.error || '失败', false);
+  } catch (e) { toast('失败：' + e.message, false); }
 }
 
 async function editVersion(appKey, appName) {
-  const code = prompt('【' + appName + '】新版本号（数字，如 30101）', '');
-  if (!code) return;
-  const url = prompt('下载地址', '');
-  if (url === null) return;
-  const force = confirm('强制更新？（点确定=必须更新，取消=可选更新）');
+  const v = await form({
+    title: '推送版本更新',
+    desc: '应用：<b style="color:var(--text)">' + esc(appName) + '</b>',
+    fields: [
+      { key: 'code', label: '版本号（数字，必须大于当前）', type: 'number', placeholder: '例：30101' },
+      { key: 'name', label: '版本名（显示用）', placeholder: '例：3.0.1' },
+      { key: 'url', label: '下载地址', placeholder: 'https://…' },
+      { key: 'notes', label: '更新说明', type: 'textarea', placeholder: '修复了…' },
+      { key: 'force', label: '是否强制更新', type: 'select',
+        options: [{ value: '0', label: '可选更新（用户可跳过）' }, { value: '1', label: '强制更新（不更新进不去）' }] },
+    ],
+    ok: '推送',
+  });
+  if (!v) return;
+  const code = parseInt(v.code, 10) || 0;
+  if (code <= 0) { toast('版本号要大于 0', false); return; }
+  const force = v.force === '1';
   try {
     const r = await rpc('adm2_app_config', {
       p_pass: PWD, p_app: appKey, p_key: 'version',
-      p_value: { code: parseInt(code, 10) || 0, name: '', minCode: force ? parseInt(code, 10) || 0 : 0, url, notes: '', force },
+      p_value: { code, name: v.name, minCode: force ? code : 0, url: v.url, notes: v.notes, force },
     });
-    if (r.ok) alert('版本已推送');
-    else alert(r.error || '失败');
-  } catch (e) { alert('失败：' + e.message); }
+    if (r.ok) toast('版本已推送' + (force ? '（强制）' : ''));
+    else toast(r.error || '失败', false);
+  } catch (e) { toast('失败：' + e.message, false); }
 }
 
 async function toggleMaintenance(appKey) {
@@ -807,24 +1041,48 @@ async function toggleMaintenance(appKey) {
     const a = (apps.list || []).find(x => x.app_key === appKey);
     const cur = a?.config?.ops?.maintenance || false;
     const next = !cur;
-    if (!confirm(next ? '开启维护模式？所有客户端将被拦截' : '关闭维护模式？')) return;
+
+    let text = a?.config?.ops?.maintenance_text || '系统维护中，请稍后再试';
+    if (next) {
+      const v = await form({
+        title: '开启维护模式',
+        desc: '开启后该应用<b style="color:var(--red)">所有客户端立即被拦截</b>',
+        fields: [{ key: 'text', label: '提示文字', type: 'textarea', value: text }],
+        ok: '开启', danger: true,
+      });
+      if (!v) return;
+      text = v.text;
+    } else {
+      const ok = await ask({ title: '关闭维护模式', desc: '关闭后客户端恢复正常验证', ok: '关闭维护', green: true });
+      if (!ok) return;
+    }
+
     const r = await rpc('adm2_app_config', {
       p_pass: PWD, p_app: appKey, p_key: 'ops',
-      p_value: { maintenance: next, maintenance_text: next ? '系统维护中，请稍后再试' : '', license_required: true },
+      p_value: { maintenance: next, maintenance_text: next ? text : '', license_required: true },
     });
-    if (r.ok) alert(next ? '已开启维护' : '已关闭维护');
-    else alert(r.error || '失败');
-  } catch (e) { alert('失败：' + e.message); }
+    if (r.ok) { toast(next ? '已开启维护' : '已关闭维护'); loadApps(); }
+    else toast(r.error || '失败', false);
+  } catch (e) { toast('失败：' + e.message, false); }
 }
 
 async function toggleAppStatus(appKey, cur) {
   const next = cur === 'active' ? 'paused' : 'active';
-  if (!confirm(next === 'paused' ? '暂停后该应用所有客户端将无法验证' : '恢复该应用？')) return;
+  const ok = await ask({
+    title: next === 'paused' ? '暂停应用' : '恢复应用',
+    desc: next === 'paused'
+      ? '暂停后该应用<b style="color:var(--red)">所有客户端将无法验证</b>'
+      : '恢复后客户端可正常验证',
+    ok: next === 'paused' ? '暂停' : '恢复',
+    danger: next === 'paused',
+    green: next === 'active',
+  });
+  if (!ok) return;
   try {
     const r = await rpc('adm2_app_status', { p_pass: PWD, p_app: appKey, p_status: next });
-    if (r.ok) { alert(next === 'paused' ? '已暂停' : '已恢复'); loadAppList(); loadApps(); }
-    else alert(r.error || '失败');
-  } catch (e) { alert('失败：' + e.message); }
+    if (r.ok) { toast(next === 'paused' ? '已暂停' : '已恢复'); loadAppList(); loadApps(); }
+    else toast(r.error || '失败', false);
+  } catch (e) { toast('失败：' + e.message, false); }
 }
 
 /* ---------- 注入 ---------- */
@@ -855,13 +1113,25 @@ function copyInjConfig() {
 }
 
 async function addBuildManual() {
-  const name = prompt('原包文件名（如 无界-3.0.0.apk）', '');
-  if (!name) return;
+  const v = await form({
+    title: '登记一次注入',
+    desc: '如果你在本地注入了包，但记录没同步过来，可以手动登记',
+    fields: [
+      { key: 'name', label: '原包文件名', placeholder: '例：无界-3.0.0.apk' },
+      { key: 'size', label: '产物大小（MB，可留空）', type: 'number', placeholder: '45.6' },
+    ],
+    ok: '登记',
+  });
+  if (!v || !v.name) return;
   try {
-    const r = await rpc('adm2_build_add', { p_pass: PWD, p_app: APP, p_src: name, p_out: name.replace('.apk', '-注入.apk'), p_size: 0 });
-    if (r.ok) { alert('已登记'); loadBuilds(); }
-    else alert(r.error || '失败');
-  } catch (e) { alert('失败：' + e.message); }
+    const size = Math.round((parseFloat(v.size) || 0) * 1048576);
+    const r = await rpc('adm2_build_add', {
+      p_pass: PWD, p_app: APP,
+      p_src: v.name, p_out: v.name.replace(/\.apk$/i, '') + '-注入版.apk', p_size: size,
+    });
+    if (r.ok) { toast('已登记'); loadBuilds(); }
+    else toast(r.error || '失败', false);
+  } catch (e) { toast('失败：' + e.message, false); }
 }
 
 /* ---------- 题库 ---------- */
@@ -881,13 +1151,32 @@ async function loadBank() {
 }
 
 async function testBank() {
-  const q = prompt('输入一道题测试查询', '地球是太阳系第几颗行星');
-  if (!q) return;
+  const v = await form({
+    title: '测试题库查询',
+    desc: '输入一道题，看题库里有没有答案',
+    fields: [{ key: 'q', label: '题干', type: 'textarea', value: '地球是太阳系第几颗行星' }],
+    ok: '查询',
+  });
+  if (!v || !v.q) return;
   try {
-    const r = await rpc('bank_search', { p_fp: await fpOf(q) });
-    if (r && r.answers) show('msgBank', '答案：' + r.answers.join(', '), true);
-    else show('msgBank', '题库里没有这道题', false);
-  } catch (e) { show('msgBank', '失败：' + e.message, false); }
+    const r = await rpc('bank_search', { p_fp: await fpOf(v.q) });
+    if (r && r.answers && r.answers.length) {
+      await info({
+        title: '命中',
+        html: '<div class="uiInfo ok">答案：<b style="font-size:17px">' + esc(r.answers.join(', ')) + '</b></div>' +
+          '<div class="uiDesc" style="margin:0">来源：' + esc(r.source || 'exam') + '</div>',
+        ok: '关闭',
+      });
+    } else {
+      await info({
+        title: '未命中',
+        html: '<div class="uiInfo">题库里没有这道题</div>' +
+          '<div class="uiDesc" style="margin:0">匹配规则：题干去空格后算 MD5 指纹，' +
+          '改字或加前缀都会导致匹配失败</div>',
+        ok: '关闭',
+      });
+    }
+  } catch (e) { toast('失败：' + e.message, false); }
 }
 
 /* MD5（题库指纹用） */
